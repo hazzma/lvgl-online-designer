@@ -38,8 +38,9 @@ export default function AlignmentToolbar({ containerRef }) {
     selectedWidgetId,
     selectedWidgetIds,
     batchUpdateWidgets,
+    lockWidgetsAsStatusBar,
   } = useWidgetStore();
-  const { activeScreenId, pushHistory } = useProjectStore();
+  const { activeScreenId, screens, pushHistory } = useProjectStore();
   const { selectedDevice } = useDeviceStore();
 
   // Build the full list of selected IDs (primary + multi)
@@ -55,9 +56,6 @@ export default function AlignmentToolbar({ containerRef }) {
     .map((id) => screenWidgets.find((w) => w.id === id))
     .filter(Boolean);
 
-  // Don't show if less than 2 widgets selected
-  if (selected.length < 2) return null;
-
   // ─── Alignment helpers ────────────────────────────────────────────────────
   const applyPatches = useCallback(
     (patches) => {
@@ -66,6 +64,9 @@ export default function AlignmentToolbar({ containerRef }) {
     },
     [batchUpdateWidgets, activeScreenId, pushHistory]
   );
+
+  // Don't show if less than 2 widgets selected
+  if (selected.length < 2) return null;
 
   const W = selectedDevice.width;
   const H = selectedDevice.height;
@@ -230,6 +231,23 @@ export default function AlignmentToolbar({ containerRef }) {
       <Btn onClick={centerOnCanvasY} title="Center on canvas (vertical)">
         <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4"><rect x="1" y="1" width="18" height="18" rx="2" stroke="#a78bfa" strokeWidth="1.5" fill="none"/><rect x="3" y="9" width="14" height="2" rx="1" fill="#a78bfa" opacity="0.4"/><rect x="7" y="5" width="6" height="10" rx="1" fill="currentColor"/></svg>
       </Btn>
+
+      <Sep />
+
+      {/* ── LOCK AS STATUS BAR ── */}
+      <button
+        onClick={() => {
+          if (allSelectedIds.length === 0) return;
+          pushHistory();
+          const allScreenIds = (screens || []).map((s) => s.id);
+          lockWidgetsAsStatusBar(activeScreenId, allSelectedIds, allScreenIds);
+        }}
+        title="Lock as Global Status Bar (Sync this exact design to all screens)"
+        className="flex items-center gap-1 px-2 py-1 bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 rounded text-[11px] font-semibold transition-all shadow-sm cursor-pointer ml-0.5"
+      >
+        <span className="text-xs">🔒</span>
+        <span>Lock Status Bar</span>
+      </button>
     </div>
   );
 }

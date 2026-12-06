@@ -48,6 +48,8 @@ function EdgeConfigPanel({ edge, onUpdate, onDelete, onClose }) {
 
   const widgetsMap = useWidgetStore((state) => state.widgets);
   const sourceWidgets = widgetsMap[edge.source] || [];
+  const appWidgets = sourceWidgets.filter((w) => w.role === 'app' || w.isApp || w.onTap?.action === 'navigate_screen');
+  const otherWidgets = sourceWidgets.filter((w) => !(w.role === 'app' || w.isApp || w.onTap?.action === 'navigate_screen'));
 
   const handleSave = () => {
     onUpdate(edge.id, { trigger, animation, duration, triggerWidgetId });
@@ -75,12 +77,29 @@ function EdgeConfigPanel({ edge, onUpdate, onDelete, onClose }) {
         </div>
 
         <div>
-          <label className="block text-[10px] text-slate-500 mb-1.5 uppercase font-bold tracking-wider">Trigger Widget</label>
+          <label className="block text-[10px] text-slate-500 mb-1.5 uppercase font-bold tracking-wider">
+            Trigger Widget / App
+          </label>
           <select value={triggerWidgetId} onChange={(e) => setTriggerWidgetId(e.target.value)} className={selectCls}>
-            <option value="">-- Generic Screen Event --</option>
-            {sourceWidgets.map((w) => (
-              <option key={w.id} value={w.id}>{w.name || w.id} ({w.type})</option>
-            ))}
+            <option value="">-- Generic Screen Event Trigger --</option>
+            {appWidgets.length > 0 && (
+              <optgroup label="📱 Apps & Launchers (Recommended)">
+                {appWidgets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    📱 {w.name || w.props?.label?.replace(/\n/g, ' ') || w.id}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {otherWidgets.length > 0 && (
+              <optgroup label="Other Widgets">
+                {otherWidgets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    🔘 {w.name || w.id} ({w.type})
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
 
@@ -129,11 +148,20 @@ export default function FlowPage() {
   useEffect(() => {
     const updatedNodes = screens.map((screen, index) => {
       const existing = nodes.find((n) => n.id === screen.id);
+      let defaultPosition;
+      if (screen.id === 'screen-main' || screen.isRoot) {
+        defaultPosition = { x: 80, y: 220 };
+      } else {
+        const nonRootIndex = index - 1;
+        const col = Math.floor(nonRootIndex / 3);
+        const row = nonRootIndex % 3;
+        defaultPosition = { x: 420 + col * 320, y: 60 + row * 230 };
+      }
       return {
         id: screen.id,
         type: 'screenNode',
-        position: existing ? existing.position : { x: 100 + index * 280, y: 120 },
-        data: { name: screen.name, isRoot: screen.isRoot, bgColor: screen.bgColor, pagesCount: screen.pages?.length || 1, navigate },
+        position: existing ? existing.position : defaultPosition,
+        data: { id: screen.id, name: screen.name, isRoot: screen.isRoot, bgColor: screen.bgColor, pagesCount: screen.pages?.length || 1, navigate },
       };
     });
     setNodes(updatedNodes);

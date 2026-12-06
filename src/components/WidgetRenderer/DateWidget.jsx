@@ -1,8 +1,16 @@
 import React from 'react';
-import { Text } from 'react-konva';
+import { Group, Text } from 'react-konva';
 
 export default function DateWidget({ properties, width, height }) {
-  const dateFormat = properties.dateFormat || 'Day, DD Mon';
+  const {
+    dateFormat = 'Day, DD Mon',
+    fontSize = 14,
+    color = '#94a3b8',
+    fontFamily = 'Inter, sans-serif',
+    fontStyle = 'normal',
+    letterSpacing = 0,
+    opacity = 1,
+  } = properties;
   
   const getMockDate = (format) => {
     switch (format) {
@@ -15,15 +23,20 @@ export default function DateWidget({ properties, width, height }) {
   };
 
   return (
-    <Text
-      text={getMockDate(dateFormat)}
-      fontSize={properties.fontSize || 14}
-      fill={properties.color || '#94a3b8'}
-      width={width}
-      height={height}
-      align="center"
-      verticalAlign="middle"
-      fontStyle={properties.fontStyle || 'normal'}
-    />
+    <Group opacity={opacity}>
+      <Text
+        text={getMockDate(dateFormat)}
+        fontSize={fontSize}
+        fill={color}
+        fontFamily={fontFamily}
+        fontStyle={fontStyle}
+        letterSpacing={letterSpacing}
+        width={width}
+        height={height}
+        align="center"
+        verticalAlign="middle"
+      />
+    </Group>
   );
 }
+

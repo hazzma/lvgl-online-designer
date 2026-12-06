@@ -19,17 +19,18 @@ const TOUCH_CONTROLLERS = [
 ];
 
 const DISPLAY_SHAPES = [
-  { id: 'rect', label: 'Rect', icon: '▬', desc: 'Standard rectangular display' },
+  { id: 'rounded_rect', label: 'Rounded Rect', icon: '▣', desc: 'Rect with rounded corners (CO5300 AMOLED)' },
+  { id: 'circle', label: 'Round / Circle', icon: '●', desc: 'Circular display (GC9A01)' },
+  { id: 'rect', label: 'Rectangle', icon: '▬', desc: 'Standard rectangular display' },
   { id: 'square', label: 'Square', icon: '■', desc: 'Square display (equal W/H)' },
-  { id: 'round', label: 'Round', icon: '●', desc: 'Circular display (GC9A01)' },
-  { id: 'rounded_rect', label: 'Rounded Rect', icon: '▣', desc: 'Rect with rounded corners' },
 ];
 
 const RESOLUTION_PRESETS = [
-  { label: 'CO5300 AMOLED (410×502)', width: 410, height: 502 },
-  { label: 'GC9A01 Round (240×240)', width: 240, height: 240 },
-  { label: 'ST7789 (240×320)', width: 240, height: 320 },
-  { label: 'ILI9341 (320×240)', width: 320, height: 240 },
+  { label: 'CO5300 AMOLED (410×502)', width: 410, height: 502, shape: 'rounded_rect', cornerRadius: 120, controller: 'CO5300' },
+  { label: 'GC9A01 Round (240×240)', width: 240, height: 240, shape: 'circle', cornerRadius: 120, controller: 'GC9A01' },
+  { label: 'ST7789 (240×280)', width: 240, height: 280, shape: 'rounded_rect', cornerRadius: 24, controller: 'ST7789' },
+  { label: 'ST7789 (240×320)', width: 240, height: 320, shape: 'rect', cornerRadius: 0, controller: 'ST7789' },
+  { label: 'ILI9341 (320×240)', width: 320, height: 240, shape: 'rect', cornerRadius: 0, controller: 'ILI9341' },
   { label: 'Custom', width: null, height: null },
 ];
 
@@ -73,7 +74,14 @@ export default function SettingsPage() {
 
   const handleResolutionPreset = (preset) => {
     if (preset.width !== null) {
-      selectDevice({ ...selectedDevice, width: preset.width, height: preset.height });
+      selectDevice({
+        ...selectedDevice,
+        width: preset.width,
+        height: preset.height,
+        shape: preset.shape || selectedDevice.shape,
+        cornerRadius: preset.cornerRadius !== undefined ? preset.cornerRadius : selectedDevice.cornerRadius,
+        display_controller: preset.controller || selectedDevice.display_controller,
+      });
       setCustomW(preset.width);
       setCustomH(preset.height);
     }
@@ -88,7 +96,17 @@ export default function SettingsPage() {
   };
 
   const handleShapeSelect = (shapeId) => {
-    selectDevice({ ...selectedDevice, shape: shapeId });
+    let newCornerRadius = selectedDevice.cornerRadius;
+    if (shapeId === 'circle') {
+      newCornerRadius = Math.min(selectedDevice.width, selectedDevice.height) / 2;
+    } else if (shapeId === 'rounded_rect') {
+      if (!newCornerRadius || newCornerRadius === 0) {
+        newCornerRadius = (selectedDevice.width === 410 && selectedDevice.height === 502) ? 120 : 28;
+      }
+    } else if (shapeId === 'rect' || shapeId === 'square') {
+      newCornerRadius = 0;
+    }
+    selectDevice({ ...selectedDevice, shape: shapeId, cornerRadius: newCornerRadius });
   };
 
   const handleDisplayController = (val) => {
@@ -139,7 +157,7 @@ export default function SettingsPage() {
                   <input
                     type="text"
                     defaultValue={projectName}
-                    onBlur={(e) => useProjectStore.getState().set?.((s) => { s.projectName = e.target.value; })}
+                    onBlur={(e) => useProjectStore.getState().setProjectName(e.target.value)}
                     className={inputCls}
                     placeholder="WatchForgeProject"
                   />
@@ -171,12 +189,45 @@ export default function SettingsPage() {
                 <FormRow label="Touch Controller" hint="Set to None if your display has no touch.">
                   <select
                     value={touchDriverId}
-                    onChange={(e) => useDeviceStore.getState().set?.((s) => { s.touchDriverId = e.target.value; })}
+                    onChange={(e) => useDeviceStore.getState().setTouchDriverId(e.target.value)}
                     className={selectCls}
                   >
                     {TOUCH_CONTROLLERS.map((t) => (
                       <option key={t.id} value={t.id}>{t.label}</option>
                     ))}
+                  </select>
+                </FormRow>
+
+                <FormRow label="Touch Swap XY" hint="Swap touch X and Y coordinates (useful if landscape/portrait orientation is mismatched).">
+                  <select
+                    value={driverConfig.touch_swap_xy ? 'true' : 'false'}
+                    onChange={(e) => updateDriverConfig({ touch_swap_xy: e.target.value === 'true' })}
+                    className={selectCls}
+                  >
+                    <option value="false">Disable (Default)</option>
+                    <option value="true">Enable</option>
+                  </select>
+                </FormRow>
+
+                <FormRow label="Touch Mirror X" hint="Mirror touch coordinates along the horizontal axis.">
+                  <select
+                    value={driverConfig.touch_mirror_x ? 'true' : 'false'}
+                    onChange={(e) => updateDriverConfig({ touch_mirror_x: e.target.value === 'true' })}
+                    className={selectCls}
+                  >
+                    <option value="false">Disable (Default)</option>
+                    <option value="true">Enable</option>
+                  </select>
+                </FormRow>
+
+                <FormRow label="Touch Mirror Y" hint="Mirror touch coordinates along the vertical axis.">
+                  <select
+                    value={driverConfig.touch_mirror_y ? 'true' : 'false'}
+                    onChange={(e) => updateDriverConfig({ touch_mirror_y: e.target.value === 'true' })}
+                    className={selectCls}
+                  >
+                    <option value="false">Disable (Default)</option>
+                    <option value="true">Enable</option>
                   </select>
                 </FormRow>
 
@@ -299,20 +350,50 @@ export default function SettingsPage() {
               </div>
 
               {(selectedDevice.shape === 'rounded_rect') && (
-                <div className="mt-4">
-                  <FormRow label="Corner Radius (px)">
-                    <input
-                      type="range"
-                      min="0"
-                      max="80"
-                      value={selectedDevice.cornerRadius || 0}
-                      onChange={(e) => selectDevice({ ...selectedDevice, cornerRadius: parseInt(e.target.value, 10) })}
-                      className="w-full cursor-pointer accent-blue-500"
-                    />
-                    <div className="text-[10px] font-mono text-slate-400 text-right">
-                      {selectedDevice.cornerRadius || 0}px
+                <div className="mt-4 space-y-2">
+                  <FormRow label="Corner Radius (px)" hint="Adjust how deeply the bezel corners curve inward (0px = Sharp, 80px = AMOLED Standard, 205px = Full Pill)">
+                    <div className="flex gap-2 items-center">
+                      <input
+                        type="range"
+                        min="0"
+                        max="205"
+                        value={selectedDevice.cornerRadius || 0}
+                        onChange={(e) => selectDevice({ ...selectedDevice, cornerRadius: parseInt(e.target.value, 10) || 0 })}
+                        className="flex-1 cursor-pointer accent-blue-500"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        max="205"
+                        value={selectedDevice.cornerRadius || 0}
+                        onChange={(e) => selectDevice({ ...selectedDevice, cornerRadius: parseInt(e.target.value, 10) || 0 })}
+                        className="w-16 px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-slate-200 font-mono text-center focus:outline-none focus:border-blue-500"
+                      />
                     </div>
                   </FormRow>
+                  <div className="flex gap-1.5 flex-wrap pt-1">
+                    {[
+                      { label: 'Sharp (0px)', val: 0 },
+                      { label: 'Subtle (24px)', val: 24 },
+                      { label: 'Medium (48px)', val: 48 },
+                      { label: 'AMOLED Standard (80px)', val: 80 },
+                      { label: 'CO5300 AMOLED (120px)', val: 120 },
+                      { label: 'Full Pill (205px)', val: 205 },
+                    ].map((btn) => (
+                      <button
+                        key={btn.label}
+                        type="button"
+                        onClick={() => selectDevice({ ...selectedDevice, cornerRadius: btn.val })}
+                        className={`px-2 py-1 rounded text-[10px] font-mono transition ${
+                          selectedDevice.cornerRadius === btn.val
+                            ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-900/40'
+                            : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </section>

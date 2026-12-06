@@ -1,5 +1,5 @@
 import React from 'react';
-import { Group, Rect, Text } from 'react-konva';
+import { Group, Rect, Text, Path } from 'react-konva';
 
 export default function NotificationBarWidget({ properties, width, height }) {
   const batteryLevel = properties.batteryLevel !== undefined ? properties.batteryLevel : 80;
@@ -28,7 +28,13 @@ export default function NotificationBarWidget({ properties, width, height }) {
   let shadowOpts = {};
   let borderRad = 0;
 
-  if (barStyle === 'glassmorphism') {
+  if (properties.transparentBg || barStyle === 'transparent' || properties.showBg === false) {
+    bgFill = 'transparent';
+    strokeColor = 'transparent';
+    strokeW = 0;
+    borderRad = 0;
+    shadowOpts = {};
+  } else if (barStyle === 'glassmorphism') {
     bgFill = 'rgba(255, 255, 255, 0.12)';
     strokeColor = 'rgba(255, 255, 255, 0.18)';
     strokeW = 1;
@@ -116,6 +122,18 @@ export default function NotificationBarWidget({ properties, width, height }) {
               fill={color}
               cornerRadius={1}
             />
+            {/* Charging Lightning Bolt */}
+            {isCharging && (
+              <Path
+                data="M 11.8 1.5 L 8.2 6.2 L 10.6 6.2 L 9.4 10.5 L 13.8 5.5 L 11.2 5.5 Z"
+                fill="#facc15"
+                stroke="#05070f"
+                strokeWidth={0.6}
+                shadowColor="#f59e0b"
+                shadowBlur={3}
+                shadowOpacity={0.6}
+              />
+            )}
           </Group>
 
           {/* WiFi Icon (Drawn next to battery) */}

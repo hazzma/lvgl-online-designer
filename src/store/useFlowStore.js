@@ -73,7 +73,7 @@ export const useFlowStore = create(
           }
           if (edge.triggerWidgetId) {
             widgetStore.updateWidgetOnTap(edge.source, edge.triggerWidgetId, {
-              action: 'change_screen',
+              action: 'navigate_screen',
               targetScreenId: edge.target,
               animation: edge.animation || 'slide_left',
               duration: edge.duration || 300
@@ -88,7 +88,7 @@ export const useFlowStore = create(
         const edgeId = `edge-widget-${widgetId}`;
 
         // If onTap action is none, remove any existing edge linked to this widget
-        if (onTapConfig.action === 'none' || !targetScreenId) {
+        if (!onTapConfig || onTapConfig.action === 'none' || !targetScreenId) {
           state.edges = state.edges.filter((e) => e.triggerWidgetId !== widgetId);
           return;
         }

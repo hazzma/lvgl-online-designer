@@ -74,9 +74,51 @@ export function getDefaultProps(type) {
     case 'slider':
       return { value: 50, min: 0, max: 100, trackColor: '#334155', activeColor: '#3b82f6', knobColor: '#ffffff' };
     case 'switch':
-      return { checked: false, activeColor: '#22c55e', inactiveColor: '#475569', knobColor: '#ffffff' };
+      return { checked: false, activeColor: '#3b82f6', inactiveColor: '#334155', knobColor: '#ffffff' };
     case 'arc':
       return { value: 65, min: 0, max: 100, startAngle: 135, endAngle: 405, arcColor: '#3b82f6', bgArcColor: '#1e293b', thickness: 8, showValue: true, valueColor: '#ffffff', valueFontSize: 16, unit: '%' };
+    case 'activity_rings':
+      return {
+        ring1Enabled: true,
+        ring1Label: 'Move / Steps',
+        ring1Value: 84,
+        ring1Max: 100,
+        ring1Color: '#10b981',
+        ring1BgColor: '#132e22',
+        ring1Thickness: 14,
+        ring1Glow: true,
+        ring2Enabled: true,
+        ring2Label: 'Calories / Exercise',
+        ring2Value: 68,
+        ring2Max: 100,
+        ring2Color: '#f59e0b',
+        ring2BgColor: '#2e230e',
+        ring2Thickness: 12,
+        ring2Glow: true,
+        ring3Enabled: true,
+        ring3Label: 'Active Time / Stand',
+        ring3Value: 75,
+        ring3Max: 100,
+        ring3Color: '#06b6d4',
+        ring3BgColor: '#0d2733',
+        ring3Thickness: 10,
+        ring3Glow: true,
+        startAngle: 135,
+        endAngle: 405,
+        ringGap: 4,
+        lineCap: 'round',
+        glowBlur: 8,
+        showCenterText: true,
+        centerMode: 'primary',
+        centerCustomText: '84%',
+        centerSubText: '',
+        centerFontSize: 22,
+        centerSubFontSize: 10,
+        centerColor: '#ffffff',
+        centerSubColor: '#94a3b8',
+        fontFamily: 'Inter, sans-serif',
+        fontStyle: 'bold',
+      };
     case 'bar':
       return { value: 60, min: 0, max: 100, barColor: '#3b82f6', bgColor: '#1e293b', borderRadius: 4 };
     case 'checkbox':
@@ -85,6 +127,14 @@ export function getDefaultProps(type) {
       return { options: ['Option 1', 'Option 2', 'Option 3'], selectedIndex: 0, bgColor: '#1e293b', textColor: '#e2e8f0', arrowColor: '#94a3b8', borderColor: '#334155', fontSize: 12, borderRadius: 4 };
     case 'spinner':
       return { spinnerColor: '#3b82f6', bgColor: '#1e293b', thickness: 4 };
+    case 'navbar':
+      return {
+        bgColor: '#cbd5e1',
+        borderRadius: 3,
+        showBar: true,
+        swipeUpAction: 'home',
+        swipeSideAction: 'back',
+      };
     default:
       return {};
   }
@@ -92,6 +142,8 @@ export function getDefaultProps(type) {
 
 export function getDefaultSize(type, deviceWidth) {
   switch (type) {
+    case 'navbar':
+      return { width: Math.min(140, Math.round((deviceWidth || 410) * 0.35)), height: 5 };
     case 'keyboard':
       return { width: deviceWidth - 20, height: 150 };
     case 'rect':
@@ -101,9 +153,11 @@ export function getDefaultSize(type, deviceWidth) {
     case 'slider':
       return { width: 160, height: 30 };
     case 'switch':
-      return { width: 50, height: 26 };
+      return { width: 44, height: 26 };
     case 'arc':
       return { width: 120, height: 120 };
+    case 'activity_rings':
+      return { width: 200, height: 200 };
     case 'bar':
       return { width: 160, height: 16 };
     case 'checkbox':
@@ -129,4 +183,39 @@ export function getDefaultSize(type, deviceWidth) {
     default:
       return { width: 120, height: 45 };
   }
+}
+
+// ── Default 2-State Configurations for Toggle Widgets (Switch, Toggle Button, etc.) ──
+export function getDefaultStates(type, defaultProps = {}) {
+  if (type === 'switch') {
+    const activeColor = defaultProps.activeColor || '#3b82f6';
+    const inactiveColor = defaultProps.inactiveColor || '#334155';
+    const knobColor = defaultProps.knobColor || '#ffffff';
+
+    return [
+      {
+        id: 'state-off',
+        name: 'OFF',
+        props: {
+          ...defaultProps,
+          checked: false,
+          activeColor,
+          inactiveColor,
+          knobColor,
+        },
+      },
+      {
+        id: 'state-on',
+        name: 'ON',
+        props: {
+          ...defaultProps,
+          checked: true,
+          activeColor,
+          inactiveColor,
+          knobColor,
+        },
+      },
+    ];
+  }
+  return null;
 }

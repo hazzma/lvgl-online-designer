@@ -11,6 +11,8 @@ export default function StatusWifiWidget({ properties, width, height }) {
 
   return (
     <Group width={width} height={height}>
+      {/* Transparent hit area to capture clicks across empty spaces */}
+      <Rect width={width} height={height} fill="rgba(0,0,0,0.001)" />
       {wifiStyle === 'classic' ? (
         <Group x={width / 2 - 6} y={midY - 5}>
           {/* Signal Bar 1 */}

@@ -15,7 +15,14 @@ export function getAnimConstant(animName) {
 }
 
 export function generateAnimations(edges) {
-  // Anim helper definitions in C
+  // Forward declarations for ui.h
+  const declarations = `
+// Screen Transition Animation Helpers
+void _ui_screen_change(lv_obj_t ** target, lv_scr_load_anim_t fademode, int spd, int delay, void (*target_init)(void));
+void _ui_screen_delete(lv_obj_t ** target);
+`.trim();
+
+  // Anim helper definitions in C for ui.c
   const helpers = `
 void _ui_screen_change(lv_obj_t ** target, lv_scr_load_anim_t fademode, int spd, int delay, void (*target_init)(void)) {
     if(*target == NULL) {
@@ -23,9 +30,17 @@ void _ui_screen_change(lv_obj_t ** target, lv_scr_load_anim_t fademode, int spd,
     }
     lv_scr_load_anim(*target, fademode, spd, delay, false);
 }
+
+void _ui_screen_delete(lv_obj_t ** target) {
+    if(*target != NULL) {
+        lv_obj_del(*target);
+        *target = NULL;
+    }
+}
   `.trim();
 
   return {
+    declarations,
     helpers,
   };
 }

@@ -29,17 +29,34 @@ export const useWidgetStore = create(
       }),
 
     // ── Multi-select ──────────────────────────────────────────────────────────
-    // Toggle a widget in the multi-select set (Ctrl+Click behaviour)
+    // Toggle a widget in the multi-select set (Ctrl+Click / Shift+Click behaviour)
     toggleMultiSelect: (widgetId) =>
       set((state) => {
+        // If there was a single selected widget that isn't in selectedWidgetIds yet, seed it first
+        if (state.selectedWidgetId && !state.selectedWidgetIds.includes(state.selectedWidgetId)) {
+          state.selectedWidgetIds.push(state.selectedWidgetId);
+        }
+
         const idx = state.selectedWidgetIds.indexOf(widgetId);
         if (idx === -1) {
           state.selectedWidgetIds.push(widgetId);
+          state.selectedWidgetId = widgetId;
         } else {
           state.selectedWidgetIds.splice(idx, 1);
+          state.selectedWidgetId = state.selectedWidgetIds.length > 0
+            ? state.selectedWidgetIds[state.selectedWidgetIds.length - 1]
+            : null;
         }
-        // Keep selectedWidgetId in sync with last clicked
-        state.selectedWidgetId = widgetId;
+      }),
+
+    setSelectedWidgetIds: (ids) =>
+      set((state) => {
+        state.selectedWidgetIds = ids;
+        if (ids.length > 0) {
+          state.selectedWidgetId = ids[ids.length - 1];
+        } else {
+          state.selectedWidgetId = null;
+        }
       }),
 
     clearMultiSelect: () =>
@@ -111,6 +128,10 @@ export const useWidgetStore = create(
             (w) => !group.memberIds.includes(w.id)
           );
         }
+        state.selectedWidgetIds = (state.selectedWidgetIds || []).filter((id) => !group.memberIds.includes(id));
+        if (group.memberIds.includes(state.selectedWidgetId)) {
+          state.selectedWidgetId = state.selectedWidgetIds[state.selectedWidgetIds.length - 1] || null;
+        }
         delete state.groups[groupId];
       }),
 
@@ -128,6 +149,85 @@ export const useWidgetStore = create(
         }
         state.widgets[screenId].push(widget);
       }),
+
+    addPackageWidgets: (screenId, pageId, pkg, canvasWidth = 410, canvasHeight = 502, dropPos = null) => {
+      let createdWidgetIds = [];
+      let newGroupId = null;
+
+      set((state) => {
+        if (!state.widgets[screenId]) {
+          state.widgets[screenId] = [];
+        }
+        const activeList = state.widgets[screenId];
+        const baseZIndex = activeList.length;
+
+        // Calculate offset to center the package on canvas or at dropPos
+        const pkgW = pkg.width || 330;
+        const pkgH = pkg.height || 200;
+
+        let offsetX = Math.max(0, Math.round((canvasWidth - pkgW) / 2));
+        let offsetY = Math.max(20, Math.round((canvasHeight - pkgH) / 2));
+
+        if (dropPos && typeof dropPos.x === 'number' && typeof dropPos.y === 'number') {
+          offsetX = Math.max(0, Math.round(dropPos.x - pkgW / 2));
+          offsetY = Math.max(0, Math.round(dropPos.y - pkgH / 2));
+        }
+
+        const now = Date.now();
+        newGroupId = `group-pkg-${now}`;
+        const newMemberIds = [];
+
+        pkg.widgets.forEach((pw, idx) => {
+          const newId = `widget-${now}-${idx + 1}`;
+          newMemberIds.push(newId);
+
+          const newWidget = {
+            id: newId,
+            name: `${pw.name || pw.type}_${now % 10000}_${idx + 1}`,
+            type: pw.type,
+            screenId,
+            pageId: pageId || 'page-1',
+            groupId: newGroupId,
+            x: Math.max(0, Math.round(offsetX + (pw.x || 0))),
+            y: Math.max(0, Math.round(offsetY + (pw.y || 0))),
+            width: pw.width,
+            height: pw.height,
+            zIndex: baseZIndex + (pw.zIndex !== undefined ? pw.zIndex : idx),
+            locked: false,
+            visible: true,
+            persistent: false,
+            props: JSON.parse(JSON.stringify(pw.props || {})),
+            onTap: pw.onTap
+              ? JSON.parse(JSON.stringify(pw.onTap))
+              : {
+                  action: 'none',
+                  targetScreenId: null,
+                  targetPageIndex: null,
+                  overlayScreenId: null,
+                  customEventName: null,
+                  animation: 'slide_left',
+                  duration: 300,
+                },
+          };
+
+          activeList.push(newWidget);
+        });
+
+        // Register the new group
+        state.groups[newGroupId] = {
+          id: newGroupId,
+          name: `${pkg.name} Group`,
+          memberIds: newMemberIds,
+          collapsed: false,
+        };
+
+        createdWidgetIds = newMemberIds;
+        state.selectedWidgetIds = newMemberIds;
+        state.selectedWidgetId = newMemberIds[0] || null;
+      });
+
+      return { createdWidgetIds, groupId: newGroupId };
+    },
 
     removeWidget: (screenId, widgetId) =>
       set((state) => {
@@ -148,9 +248,95 @@ export const useWidgetStore = create(
           }
           state.widgets[screenId] = state.widgets[screenId].filter((w) => w.id !== widgetId);
         }
+        state.selectedWidgetIds = (state.selectedWidgetIds || []).filter((id) => id !== widgetId);
+        if (state.selectedWidgetId === widgetId) {
+          state.selectedWidgetId = state.selectedWidgetIds[state.selectedWidgetIds.length - 1] || null;
+        }
       }),
 
-    updateWidgetPosition: (screenId, widgetId, x, y, width, height) =>
+    // ── Lock & Sync Custom Status Bar ─────────────────────────────────────────
+    lockWidgetsAsStatusBar: (sourceScreenId, widgetIds, allScreenIds = []) =>
+      set((state) => {
+        const sourceList = state.widgets[sourceScreenId];
+        if (!sourceList || !widgetIds || widgetIds.length === 0) return;
+
+        // 1. Tag selected widgets on source screen as persistent status bar widgets
+        const templateWidgets = [];
+        sourceList.forEach((w) => {
+          if (widgetIds.includes(w.id)) {
+            w.isStatusBar = true;
+            w.persistent = true;
+            w.pageId = 'persistent';
+            w.locked = true;
+            w.zIndex = 99999;
+            templateWidgets.push(JSON.parse(JSON.stringify(w)));
+          }
+        });
+
+        // 2. Clone to all target screens
+        allScreenIds.forEach((sId) => {
+          if (sId === sourceScreenId) return;
+          if (!state.widgets[sId]) {
+            state.widgets[sId] = [];
+          }
+          // Remove old status bar widgets
+          state.widgets[sId] = state.widgets[sId].filter(
+            (w) => !w.isStatusBar && w.pageId !== 'persistent' && w.type !== 'notification_bar' && w.type !== 'status_clock' && w.type !== 'status_wifi' && w.type !== 'status_battery'
+          );
+
+          // Clone identical widgets
+          templateWidgets.forEach((tw) => {
+            state.widgets[sId].push({
+              ...tw,
+              id: `sb_${sId}_${tw.id}`,
+              screenId: sId,
+              pageId: 'persistent',
+              persistent: true,
+              isStatusBar: true,
+              locked: true,
+              zIndex: 99999,
+            });
+          });
+        });
+      }),
+
+    syncStatusBarFromScreen: (targetScreenId, sourceScreenId) =>
+      set((state) => {
+        const sourceList = state.widgets[sourceScreenId];
+        if (!sourceList) return;
+
+        // Find status bar widgets from source screen
+        const templateWidgets = sourceList.filter(
+          (w) => w.isStatusBar || w.pageId === 'persistent' || w.type === 'notification_bar' || w.type === 'status_clock' || w.type === 'status_wifi' || w.type === 'status_battery'
+        );
+
+        if (templateWidgets.length === 0) return;
+
+        if (!state.widgets[targetScreenId]) {
+          state.widgets[targetScreenId] = [];
+        }
+
+        // Clean out previous status bar widgets on target
+        state.widgets[targetScreenId] = state.widgets[targetScreenId].filter(
+          (w) => !w.isStatusBar && w.pageId !== 'persistent' && w.type !== 'notification_bar' && w.type !== 'status_clock' && w.type !== 'status_wifi' && w.type !== 'status_battery'
+        );
+
+        // Copy exact template widgets
+        templateWidgets.forEach((tw) => {
+          state.widgets[targetScreenId].push({
+            ...JSON.parse(JSON.stringify(tw)),
+            id: `sb_${targetScreenId}_${tw.id}`,
+            screenId: targetScreenId,
+            pageId: 'persistent',
+            persistent: true,
+            isStatusBar: true,
+            locked: true,
+            zIndex: 99999,
+          });
+        });
+      }),
+
+    updateWidgetPosition: (screenId, widgetId, x, y, width, height, rotation) =>
       set((state) => {
         const list = state.widgets[screenId];
         if (list) {
@@ -160,8 +346,69 @@ export const useWidgetStore = create(
             if (y !== undefined) widget.y = y;
             if (width !== undefined) widget.width = width;
             if (height !== undefined) widget.height = height;
+            if (rotation !== undefined) {
+              const normRot = ((Math.round(rotation) % 360) + 360) % 360;
+              widget.rotation = normRot;
+              if (!widget.props) widget.props = {};
+              widget.props.rotation = normRot;
+            }
+
+            // Sync dimensions with active state if multi-state variant
+            if (widget.states && widget.states.length > 0) {
+              const activeIdx = widget.activeStateIndex ?? 0;
+              if (widget.states[activeIdx]) {
+                if (width !== undefined) widget.states[activeIdx].width = width;
+                if (height !== undefined) widget.states[activeIdx].height = height;
+              }
+            }
           }
         }
+      }),
+
+    updateWidgetRotation: (screenId, widgetId, rotation) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (list) {
+          const widget = list.find((w) => w.id === widgetId);
+          if (widget) {
+            const normRot = ((Math.round(rotation) % 360) + 360) % 360;
+            widget.rotation = normRot;
+            if (!widget.props) widget.props = {};
+            widget.props.rotation = normRot;
+
+            if (widget.states && widget.states.length > 0) {
+              const activeIdx = widget.activeStateIndex ?? 0;
+              if (widget.states[activeIdx] && widget.states[activeIdx].props) {
+                widget.states[activeIdx].props.rotation = normRot;
+              }
+            }
+          }
+        }
+      }),
+
+    rotateSelectedWidgets: (screenId, deltaAngle = 90) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list) return;
+
+        const targetIds = state.selectedWidgetIds && state.selectedWidgetIds.length > 0
+          ? state.selectedWidgetIds
+          : (state.selectedWidgetId ? [state.selectedWidgetId] : []);
+
+        if (targetIds.length === 0) return;
+
+        targetIds.forEach((id) => {
+          const widget = list.find((w) => w.id === id);
+          if (widget && !widget.locked) {
+            const currentRot = widget.rotation !== undefined
+              ? widget.rotation
+              : (widget.props?.rotation || 0);
+            const newRot = ((Math.round(currentRot + deltaAngle) % 360) + 360) % 360;
+            widget.rotation = newRot;
+            if (!widget.props) widget.props = {};
+            widget.props.rotation = newRot;
+          }
+        });
       }),
 
     updateWidgetProps: (screenId, widgetId, props) =>
@@ -171,6 +418,272 @@ export const useWidgetStore = create(
           const widget = list.find((w) => w.id === widgetId);
           if (widget) {
             widget.props = { ...widget.props, ...props };
+            // Sync with active state if widget uses multi-state variants
+            if (widget.states && widget.states.length > 0) {
+              const activeIdx = widget.activeStateIndex ?? 0;
+              if (widget.states[activeIdx]) {
+                widget.states[activeIdx].props = {
+                  ...(widget.states[activeIdx].props || {}),
+                  ...props,
+                };
+              }
+            }
+            if (props.role !== undefined) {
+              widget.role = props.role;
+              widget.isApp = props.role === 'app';
+            }
+            if (props.isApp !== undefined) {
+              widget.isApp = props.isApp;
+              widget.role = props.isApp ? 'app' : 'widget';
+            }
+          }
+        }
+      }),
+
+    // ── Figma-Style Multi-State Variants ───────────────────────────────────────
+    addWidgetState: (screenId, widgetId, stateName = null, initialProps = null) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list) return;
+        const widget = list.find((w) => w.id === widgetId);
+        if (!widget) return;
+
+        if (!widget.states || widget.states.length === 0) {
+          // Initialize first default state from current widget props and dimensions
+          widget.states = [
+            {
+              id: 'state-0',
+              name: 'State 1 (Default)',
+              props: { ...widget.props },
+              width: widget.width,
+              height: widget.height,
+            },
+          ];
+          widget.activeStateIndex = 0;
+        } else {
+          // Persist current active state props and dimensions before adding new state
+          const curIdx = widget.activeStateIndex ?? 0;
+          if (widget.states[curIdx]) {
+            widget.states[curIdx].props = { ...widget.props };
+            widget.states[curIdx].width = widget.width;
+            widget.states[curIdx].height = widget.height;
+          }
+        }
+
+        const newIndex = widget.states.length;
+        const newProps = initialProps ? { ...widget.props, ...initialProps } : { ...widget.props };
+        widget.states.push({
+          id: `state-${Date.now().toString(36)}-${newIndex}`,
+          name: stateName || `State ${newIndex + 1}`,
+          props: newProps,
+          width: widget.width,
+          height: widget.height,
+        });
+
+        // Switch to the newly created state so user can immediately edit its properties
+        widget.activeStateIndex = newIndex;
+        widget.props = { ...newProps };
+
+        // Default to cycle_state action if action is none
+        if (!widget.onTap || widget.onTap.action === 'none') {
+          widget.onTap = {
+            ...(widget.onTap || {}),
+            action: 'cycle_state',
+            animation: 'fade',
+            duration: 150,
+          };
+        }
+      }),
+
+    removeWidgetState: (screenId, widgetId, stateIndex) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list) return;
+        const widget = list.find((w) => w.id === widgetId);
+        if (!widget || !widget.states || widget.states.length <= 1) return;
+
+        widget.states.splice(stateIndex, 1);
+        const newActiveIdx = Math.max(0, Math.min(widget.activeStateIndex || 0, widget.states.length - 1));
+        widget.activeStateIndex = newActiveIdx;
+        const targetState = widget.states[newActiveIdx];
+        widget.props = { ...(targetState?.props || {}) };
+        if (targetState?.width !== undefined) widget.width = targetState.width;
+        if (targetState?.height !== undefined) widget.height = targetState.height;
+      }),
+
+    setActiveWidgetState: (screenId, widgetId, stateIndex) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list) return;
+        const widget = list.find((w) => w.id === widgetId);
+        if (!widget) return;
+
+        // Auto-initialize 2 states for switch if missing
+        if (!widget.states || widget.states.length < 2) {
+          if (widget.type === 'switch') {
+            const p = widget.props || {};
+            const activeColor = p.activeColor || '#3b82f6';
+            const inactiveColor = p.inactiveColor || '#334155';
+            const knobColor = p.knobColor || '#ffffff';
+            widget.states = [
+              {
+                id: 'sw-off',
+                name: 'OFF',
+                props: { ...p, checked: false, activeColor, inactiveColor, knobColor },
+                width: widget.width || 44,
+                height: widget.height || 26,
+              },
+              {
+                id: 'sw-on',
+                name: 'ON',
+                props: { ...p, checked: true, activeColor, inactiveColor, knobColor },
+                width: widget.width || 44,
+                height: widget.height || 26,
+              },
+            ];
+            widget.activeStateIndex = 0;
+          }
+        }
+
+        // Auto-fix switch states if both have same checked value or missing checked
+        if (widget.type === 'switch' && widget.states && widget.states.length >= 2) {
+          const s0 = widget.states[0];
+          const s1 = widget.states[1];
+          if (!s0.props) s0.props = {};
+          if (!s1.props) s1.props = {};
+          if (s0.props.checked === s1.props.checked || s0.props.checked === undefined || s1.props.checked === undefined) {
+            s0.props.checked = false;
+            s0.name = 'OFF';
+            s1.props.checked = true;
+            s1.name = 'ON';
+          }
+        }
+
+        if (!widget.states || !widget.states[stateIndex]) return;
+
+        // 1. Save current active state props and dimensions first
+        const curIdx = widget.activeStateIndex ?? 0;
+        if (widget.states[curIdx]) {
+          widget.states[curIdx].props = { ...widget.props };
+          widget.states[curIdx].width = widget.width;
+          widget.states[curIdx].height = widget.height;
+        }
+
+        // 2. Set target state active
+        widget.activeStateIndex = stateIndex;
+        const targetState = widget.states[stateIndex];
+
+        // 3. Clean replacement of props so properties from previous state don't leak!
+        widget.props = { ...(targetState.props || {}) };
+        if (targetState.width !== undefined) widget.width = targetState.width;
+        if (targetState.height !== undefined) widget.height = targetState.height;
+      }),
+
+    cycleWidgetState: (screenId, widgetId) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list) return;
+        const widget = list.find((w) => w.id === widgetId);
+        if (!widget) return;
+
+        // Auto-initialize 2 states for switch if missing
+        if (!widget.states || widget.states.length < 2) {
+          if (widget.type === 'switch') {
+            const p = widget.props || {};
+            const curChecked = Boolean(p.checked);
+            const activeColor = p.activeColor || '#3b82f6';
+            const inactiveColor = p.inactiveColor || '#334155';
+            const knobColor = p.knobColor || '#ffffff';
+            widget.states = [
+              {
+                id: 'sw-off',
+                name: 'OFF',
+                props: { ...p, checked: false, activeColor, inactiveColor, knobColor },
+                width: widget.width || 44,
+                height: widget.height || 26,
+              },
+              {
+                id: 'sw-on',
+                name: 'ON',
+                props: { ...p, checked: true, activeColor, inactiveColor, knobColor },
+                width: widget.width || 44,
+                height: widget.height || 26,
+              },
+            ];
+            widget.activeStateIndex = curChecked ? 1 : 0;
+          } else {
+            return;
+          }
+        }
+
+        // Auto-fix switch states if both have same checked value or missing checked
+        if (widget.type === 'switch' && widget.states && widget.states.length >= 2) {
+          const s0 = widget.states[0];
+          const s1 = widget.states[1];
+          if (!s0.props) s0.props = {};
+          if (!s1.props) s1.props = {};
+          if (s0.props.checked === s1.props.checked || s0.props.checked === undefined || s1.props.checked === undefined) {
+            s0.props.checked = false;
+            s0.name = 'OFF';
+            s1.props.checked = true;
+            s1.name = 'ON';
+          }
+        }
+
+        // 1. Save current active state props and dimensions first
+        const curIdx = widget.activeStateIndex ?? 0;
+        if (widget.states[curIdx]) {
+          widget.states[curIdx].props = { ...widget.props };
+          widget.states[curIdx].width = widget.width;
+          widget.states[curIdx].height = widget.height;
+        }
+
+        const nextIdx = (curIdx + 1) % widget.states.length;
+        widget.activeStateIndex = nextIdx;
+        const targetState = widget.states[nextIdx];
+        widget.props = { ...(targetState?.props || {}) };
+        if (targetState?.width !== undefined) widget.width = targetState.width;
+        if (targetState?.height !== undefined) widget.height = targetState.height;
+      }),
+
+    updateWidgetStateName: (screenId, widgetId, stateIndex, newName) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list) return;
+        const widget = list.find((w) => w.id === widgetId);
+        if (!widget || !widget.states || !widget.states[stateIndex]) return;
+
+        widget.states[stateIndex].name = newName;
+      }),
+
+
+    updateWidgetOnTap: (screenId, widgetId, onTap) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (list) {
+          const widget = list.find((w) => w.id === widgetId);
+          if (widget) {
+            widget.onTap = { ...(widget.onTap || {}), ...onTap };
+          }
+        }
+      }),
+
+    updateWidgetRole: (screenId, widgetId, role, appConfig = {}) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (list) {
+          const widget = list.find((w) => w.id === widgetId);
+          if (widget) {
+            widget.role = role;
+            widget.isApp = role === 'app';
+            if (role === 'app') {
+              widget.onTap = {
+                action: 'navigate_screen',
+                targetScreenId: appConfig.targetScreenId || widget.onTap?.targetScreenId || null,
+                animation: appConfig.animation || widget.onTap?.animation || 'slide_left',
+                duration: appConfig.duration || widget.onTap?.duration || 300,
+              };
+            }
           }
         }
       }),
@@ -243,9 +756,133 @@ export const useWidgetStore = create(
         }
       }),
 
+    // ── Canva-style Layer Hierarchy Management ──────────────────────────────
+    bringToFront: (screenId, widgetId) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list || list.length <= 1) return;
+        const idx = list.findIndex((w) => w.id === widgetId);
+        if (idx === -1) return;
+        const widget = list[idx];
+        const targetPageId = widget.pageId;
+
+        // Find last index of widget belonging to same page
+        let targetIdx = list.length - 1;
+        if (targetPageId) {
+          for (let i = list.length - 1; i >= 0; i--) {
+            if (list[i].pageId === targetPageId || list[i].pageId === 'persistent' || list[i].persistent || list[i].type === 'notification_bar') {
+              targetIdx = i;
+              break;
+            }
+          }
+        }
+
+        if (idx === targetIdx) return;
+        list.splice(idx, 1);
+        list.splice(targetIdx, 0, widget);
+        list.forEach((w, i) => { w.zIndex = i; });
+      }),
+
+    bringForward: (screenId, widgetId) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list || list.length <= 1) return;
+        const idx = list.findIndex((w) => w.id === widgetId);
+        if (idx === -1) return;
+        const widget = list[idx];
+        const targetPageId = widget.pageId;
+
+        // Find next widget on same page
+        let nextIdx = -1;
+        for (let i = idx + 1; i < list.length; i++) {
+          if (!targetPageId || list[i].pageId === targetPageId || list[i].pageId === 'persistent' || list[i].persistent || list[i].type === 'notification_bar') {
+            nextIdx = i;
+            break;
+          }
+        }
+
+        if (nextIdx === -1) return;
+        [list[idx], list[nextIdx]] = [list[nextIdx], list[idx]];
+        list.forEach((w, i) => { w.zIndex = i; });
+      }),
+
+    sendBackward: (screenId, widgetId) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list || list.length <= 1) return;
+        const idx = list.findIndex((w) => w.id === widgetId);
+        if (idx === -1) return;
+        const widget = list[idx];
+        const targetPageId = widget.pageId;
+
+        // Find prev widget on same page
+        let prevIdx = -1;
+        for (let i = idx - 1; i >= 0; i--) {
+          if (!targetPageId || list[i].pageId === targetPageId || list[i].pageId === 'persistent' || list[i].persistent || list[i].type === 'notification_bar') {
+            prevIdx = i;
+            break;
+          }
+        }
+
+        if (prevIdx === -1) return;
+        [list[idx], list[prevIdx]] = [list[prevIdx], list[idx]];
+        list.forEach((w, i) => { w.zIndex = i; });
+      }),
+
+    sendToBack: (screenId, widgetId) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list || list.length <= 1) return;
+        const idx = list.findIndex((w) => w.id === widgetId);
+        if (idx === -1) return;
+        const widget = list[idx];
+        const targetPageId = widget.pageId;
+
+        // Find first index of widget belonging to same page
+        let targetIdx = 0;
+        if (targetPageId) {
+          for (let i = 0; i < list.length; i++) {
+            if (list[i].pageId === targetPageId || list[i].pageId === 'persistent' || list[i].persistent || list[i].type === 'notification_bar') {
+              targetIdx = i;
+              break;
+            }
+          }
+        }
+
+        if (idx === targetIdx) return;
+        list.splice(idx, 1);
+        list.splice(targetIdx, 0, widget);
+        list.forEach((w, i) => { w.zIndex = i; });
+      }),
+
+    duplicateWidget: (screenId, widgetId) =>
+      set((state) => {
+        const list = state.widgets[screenId];
+        if (!list) return;
+        const idx = list.findIndex((w) => w.id === widgetId);
+        if (idx === -1) return;
+        const source = list[idx];
+
+        const newId = `widget-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const clone = JSON.parse(JSON.stringify(source));
+        clone.id = newId;
+        clone.name = `${source.name || source.type}_copy`;
+        clone.x = Math.round((source.x || 0) + 16);
+        clone.y = Math.round((source.y || 0) + 16);
+        clone.zIndex = list.length;
+
+        list.splice(idx + 1, 0, clone);
+        list.forEach((w, i) => { w.zIndex = i; });
+
+        state.selectedWidgetId = newId;
+        state.selectedWidgetIds = [newId];
+      }),
+
     clearScreenWidgets: (screenId) =>
       set((state) => {
         state.widgets[screenId] = [];
+        state.selectedWidgetId = null;
+        state.selectedWidgetIds = [];
       }),
 
     // ── Batch Position/Size Update (Alignment Toolbar) ───────────────────────
@@ -268,6 +905,8 @@ export const useWidgetStore = create(
       set((state) => {
         state.widgets = {};
         state.groups = {};
+        state.selectedWidgetId = null;
+        state.selectedWidgetIds = [];
       }),
 
     // ── Clock Split / Join ────────────────────────────────────────────────────
@@ -487,22 +1126,25 @@ export const useWidgetStore = create(
 
         const shared = {
           screenId: sbar.screenId,
-          pageId: sbar.pageId,
-          zIndex: sbar.zIndex,
+          pageId: 'persistent',
+          zIndex: sbar.zIndex || 99999,
           locked: false,
           visible: true,
-          persistent: sbar.persistent,
+          persistent: true,
+          isStatusBar: true,
           onTap: { action: 'none', targetScreenId: null, targetPageIndex: null, overlayScreenId: null, customEventName: null, animation: 'slide_left', duration: 300 },
           _splitSourceId: sbar.id,
           groupId: groupId,
         };
+
+        const safeY = Math.max(4, sbar.y);
 
         const clockWidget = {
           ...shared,
           id: `${baseId}-clock`,
           type: 'status_clock',
           x: sbar.x + 10,
-          y: sbar.y,
+          y: safeY,
           width: 50,
           height: sbar.height,
           props: {
@@ -518,7 +1160,7 @@ export const useWidgetStore = create(
           ...shared,
           id: `${baseId}-wifi`,
           x: sbar.x + sbar.width - 50,
-          y: sbar.y,
+          y: safeY,
           width: 14,
           height: sbar.height,
           type: 'status_wifi',
@@ -534,7 +1176,7 @@ export const useWidgetStore = create(
           ...shared,
           id: `${baseId}-battery`,
           x: sbar.x + sbar.width - 56,
-          y: sbar.y,
+          y: safeY,
           width: 50,
           height: sbar.height,
           type: 'status_battery',

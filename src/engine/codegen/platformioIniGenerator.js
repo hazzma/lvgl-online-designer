@@ -23,9 +23,9 @@ lib_deps =
     lvgl/lvgl@8.3.11
 `.trim();
 
-export function generatePlatformioIni(device) {
+export function generatePlatformioIni(device = {}) {
   const context = {
-    framework: device.framework === 'ESP-IDF' ? 'espidf' : 'arduino',
+    framework: device?.framework === 'ESP-IDF' ? 'espidf' : 'arduino',
     board: 'esp32s3',
   };
 

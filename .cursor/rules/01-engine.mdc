@@ -20,12 +20,30 @@ globs: ["src/engine/**", "src/data/devices.json", "src/data/animationPresets.jso
 - All files in `src/components/**`
 - All files in `src/store/**`
 
-## Engine Specific Rules
+## Engine Specific Rules & Firmware Invariants (CRITICAL)
 - Functions in codegen must accept plain configuration objects (do not pass React state variables directly).
 - Generates C code outputs as raw strings.
 - Support LVGL v8.x API constructs (do not use v9.x functions).
 - Coordinate positioning: use `lv_obj_set_pos(obj, x, y)` for absolute layout styling.
-- Colors: format outputs using `lv_color_hex(0xRRGGBB)`.
 - Default fonts: map standard LVGL fonts to Montserrat variables (e.g. `&lv_font_montserrat_16`).
 - Define DISPLAY_ROTATION and swap macros in display_driver.h to allow IDE-level configuration of screens.
 - Pin conflict validation must run before project compression.
+
+### 🔴 Non-Negotiable Codegen Invariants
+1. **No CSS rgba in C**: Always use `parseColor()` to separate `0xRRGGBB` from opacity. Never pass `rgba(...)` to `lv_color_hex()`.
+2. **Explicit CLICKABLE flag**: In LVGL v8, `image` and `rect` are not clickable by default. Always add `lv_obj_add_flag(varName, LV_OBJ_FLAG_CLICKABLE)` if the widget has an active event or multi-state. Never clear clickable on interactive containers.
+3. **Sub-screen back button auto-link**: Any back button on a sub-screen without manual onTap must automatically link to its parent screen or home screen using `_ui_screen_change()`.
+4. **No global pointer shadowing**: Never write `lv_obj_t *global_var = ...` inside screen init functions. Always assign directly to the global variable.
+5. **Sanitize multi-byte emojis**: Standard Montserrat fonts freeze on UTF-8 multi-byte emojis. Always route labels through `escapeString()` into standard printable ASCII / symbol macros (`[PWR]`, `[BAL]`, etc.).
+6. **Forward declarations in ui.h**: All helper functions (`_ui_screen_change`, `_ui_screen_delete`) and event callback prototypes (`ui_event_*`) must be declared inside `extern "C"` in `ui.h`.
+7. **Unit Test Verification**: Verify changes with `npm test` (`node tests/codegen_invariants.test.mjs`).
+
+### ⚡ ESP32-S3 Hardware Performance Optimizations (60 FPS, Minimal RAM & Flash)
+1. **Pre-Bake Solid Colors**: Always pre-calculate translucent colors over backgrounds at export time (`blendColors`) and emit `LV_OPA_COVER` to enable direct DMA memcpy and avoid software alpha blending.
+2. **Flatten Widget Tree**: Prune empty/invisible wrapper containers (`rect` with no visual styles or events) to save struct memory and layout calculation cycles.
+3. **Zero Software Shadows**: Prohibit `lv_obj_set_style_shadow_*`. Replace with crisp 1px borders (`0x282C37`) for 0% CPU rendering overhead.
+4. **Standardize Font Tiers**: Quantize fonts to 4 canonical tiers: Small/Caption (12/14px), Body (16/18px), Title (24px), Clock/Hero (48px).
+5. **Alpha-8bit Icon Format**: Use `LV_IMG_CF_ALPHA_8BIT` for monochrome icons (50% smaller) and tint with `lv_obj_set_style_img_recolor(..., LV_OPA_COVER)`.
+6. **Event Delegation**: Attach callbacks only to Card/Row parents; use `LV_OBJ_FLAG_EVENT_BUBBLE` on child labels and icons.
+
+

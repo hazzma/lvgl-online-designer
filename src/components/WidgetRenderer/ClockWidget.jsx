@@ -17,6 +17,7 @@ function DigitalClock({ properties, width, height }) {
     secFontSize = 20,
     secColor = '#ef4444',
     secFontStyle = 'bold',
+    fontFamily = 'Inter, sans-serif',
   } = properties;
 
   const isSepVisible = separatorVisible !== false;
@@ -46,25 +47,25 @@ function DigitalClock({ properties, width, height }) {
     <Group width={width} height={height}>
       <Text text={hours} fontSize={hourFontSize} fill={hourColor} x={hourX} y={0}
         width={hwChar * 2} height={height} align="center" verticalAlign="middle"
-        fontStyle={hourFontStyle} visible={true} />
+        fontStyle={hourFontStyle} fontFamily={fontFamily} visible={true} />
 
       {/* ✅ Always in Konva tree — only visible prop changes */}
       <Text key="sep-hhmm" text={separatorChar} fontSize={hourFontSize} fill={separatorColor}
         x={sepX} y={-2} width={sepWidth} height={height}
-        align="center" verticalAlign="middle" fontStyle="bold" visible={isSepVisible} />
+        align="center" verticalAlign="middle" fontStyle="bold" fontFamily={fontFamily} visible={isSepVisible} />
 
       <Text text={minutes} fontSize={minuteFontSize} fill={minuteColor} x={minX} y={0}
         width={mwChar * 2} height={height} align="center" verticalAlign="middle"
-        fontStyle={minuteFontStyle} visible={true} />
+        fontStyle={minuteFontStyle} fontFamily={fontFamily} visible={true} />
 
       {showSeconds && (
         <Group x={sep2X} y={height * 0.15}>
           <Text key="sep-mmss" text={separatorChar} fontSize={secFontSize} fill={separatorColor}
             x={0} y={0} width={sepWidth} height={height * 0.7}
-            align="center" verticalAlign="middle" visible={isSepVisible} />
+            align="center" verticalAlign="middle" fontFamily={fontFamily} visible={isSepVisible} />
           <Text text={seconds} fontSize={secFontSize} fill={secColor}
             x={isSepVisible ? sepWidth + 4 : 0} y={0} width={swChar * 2} height={height * 0.7}
-            align="center" verticalAlign="middle" fontStyle={secFontStyle} />
+            align="center" verticalAlign="middle" fontStyle={secFontStyle} fontFamily={fontFamily} />
         </Group>
       )}
     </Group>
@@ -85,6 +86,7 @@ function AnalogClock({ properties, width, height }) {
     showDialNumbers = false,
     dialNumberColor = '#94a3b8',
     dialNumberFontSize = 11,
+    dialNumberFontFamily = 'Inter, sans-serif',
     // ── NEW: custom dial background image ─────────────────────────────────────
     dialImageUrl = null,
     // ── NEW: custom hands images ──────────────────────────────────────────────
@@ -159,42 +161,41 @@ function AnalogClock({ properties, width, height }) {
   const cy = height / 2;
   const radius = Math.min(cx, cy) - 4;
 
-  // Preview time: 10:09:30
-  const hoursAngle   = (10 % 12) * 30 + 9 * 0.5;
-  const minutesAngle = 9 * 6;
-  const secondsAngle = 30 * 6;
+  // Static preview time: 10:09:30
+  const hourAngle = (10 % 12 + 9 / 60) * 30 - 90;
+  const minAngle = (9 + 30 / 60) * 6 - 90;
+  const secAngle = 30 * 6 - 90;
 
-  const toRad = (deg) => (deg - 90) * (Math.PI / 180);
-  const handPoint = (angle, len) => ({
-    x: cx + len * Math.cos(toRad(angle)),
-    y: cy + len * Math.sin(toRad(angle)),
+  const toRad = (deg) => (deg * Math.PI) / 180;
+
+  const getHandEnd = (angleDeg, length) => ({
+    x: cx + length * Math.cos(toRad(angleDeg)),
+    y: cy + length * Math.sin(toRad(angleDeg)),
   });
 
-  const hourHand   = handPoint(hoursAngle,   radius * 0.5);
-  const minuteHand = handPoint(minutesAngle, radius * 0.72);
-  const secondHand = handPoint(secondsAngle, radius * 0.82);
+  const hourHand = getHandEnd(hourAngle, radius * 0.5);
+  const minHand = getHandEnd(minAngle, radius * 0.7);
+  const secHand = getHandEnd(secAngle, radius * 0.85);
 
-  // 12 tick marks
+  // Generate 12 tick marks
   const ticks = Array.from({ length: 12 }, (_, i) => {
-    const angle = i * 30;
+    const angle = i * 30 - 90;
     const isMajor = i % 3 === 0;
-    return {
-      start: handPoint(angle, isMajor ? radius * 0.80 : radius * 0.88),
-      end:   handPoint(angle, radius * 0.95),
-      isMajor,
-    };
+    const tickLen = isMajor ? 8 : 4;
+    const start = getHandEnd(angle, radius - tickLen);
+    const end = getHandEnd(angle, radius - 1);
+    return { start, end, isMajor };
   });
 
-  // 12 dial numbers (1–12), placed at 68% radius
-  // Number n is at angle n*30 (0° = 12 o'clock, 30° = 1 o'clock, ...)
+  // Generate dial numbers 1–12 positioned around the perimeter
+  const numFontPx = dialNumberFontSize || 11;
+  const numRadius = radius - (showTickMarks ? 15 : 10);
   const dialNumbers = Array.from({ length: 12 }, (_, i) => {
     const num = i + 1;
-    const angle = num * 30;
-    const pos = handPoint(angle, radius * 0.68);
+    const angle = num * 30 - 90;
+    const pos = getHandEnd(angle, numRadius);
     return { num, x: pos.x, y: pos.y };
   });
-
-  const numFontPx = dialNumberFontSize || 11;
 
   return (
     <Group width={width} height={height}>
@@ -250,6 +251,7 @@ function AnalogClock({ properties, width, height }) {
           text={String(num)}
           fontSize={numFontPx}
           fill={dialNumberColor}
+          fontFamily={dialNumberFontFamily}
           x={x - numFontPx}
           y={y - numFontPx / 2}
           width={numFontPx * 2}
@@ -270,7 +272,7 @@ function AnalogClock({ properties, width, height }) {
           height={handHourHeight || Math.round(radius * 0.65)}
           offsetX={handHourWidth * handHourPivotX}
           offsetY={(handHourHeight || Math.round(radius * 0.65)) * handHourPivotY}
-          rotation={hoursAngle}
+          rotation={hourAngle}
         />
       ) : (
         <Line points={[cx, cy, hourHand.x, hourHand.y]} stroke={handHourColor} strokeWidth={4} lineCap="round" />
@@ -285,10 +287,10 @@ function AnalogClock({ properties, width, height }) {
           height={handMinuteHeight || Math.round(radius * 0.85)}
           offsetX={handMinuteWidth * handMinutePivotX}
           offsetY={(handMinuteHeight || Math.round(radius * 0.85)) * handMinutePivotY}
-          rotation={minutesAngle}
+          rotation={minAngle}
         />
       ) : (
-        <Line points={[cx, cy, minuteHand.x, minuteHand.y]} stroke={handMinuteColor} strokeWidth={3} lineCap="round" />
+        <Line points={[cx, cy, minHand.x, minHand.y]} stroke={handMinuteColor} strokeWidth={3} lineCap="round" />
       )}
 
       {showAnalogSeconds && (
@@ -301,11 +303,11 @@ function AnalogClock({ properties, width, height }) {
             height={handSecondHeight || Math.round(radius * 0.9)}
             offsetX={handSecondWidth * handSecondPivotX}
             offsetY={(handSecondHeight || Math.round(radius * 0.9)) * handSecondPivotY}
-            rotation={secondsAngle}
+            rotation={secAngle}
           />
         ) : (
           <Line
-            points={[cx, cy, secondHand.x, secondHand.y]}
+            points={[cx, cy, secHand.x, secHand.y]}
             stroke={handSecondColor}
             strokeWidth={1.5}
             lineCap="round"

@@ -10,6 +10,9 @@ export default function TextAreaWidget({ properties, width, height, isSelected, 
   const placeholder = properties.placeholder || 'Enter text...';
   const fontSize = properties.fontSize || 14;
   const color = properties.color || '#ffffff';
+  const fontFamily = properties.fontFamily || 'Inter, sans-serif';
+  const fontStyle = properties.fontStyle || 'normal';
+  const letterSpacing = properties.letterSpacing || 0;
   
   // Calculate text layout offset
   const textX = 8;
@@ -22,7 +25,7 @@ export default function TextAreaWidget({ properties, width, height, isSelected, 
   };
 
   return (
-    <Group width={width} height={height} onClick={handleFocusClick} onTap={handleFocusClick}>
+    <Group width={width} height={height} onClick={handleFocusClick} onTap={handleFocusClick} opacity={properties.opacity ?? 1}>
       {/* Background outline */}
       <Rect
         width={width}
@@ -39,6 +42,8 @@ export default function TextAreaWidget({ properties, width, height, isSelected, 
           text={placeholder}
           fontSize={fontSize}
           fill="#475569" // Muted placeholder color
+          fontFamily={fontFamily}
+          letterSpacing={letterSpacing}
           x={textX}
           y={0}
           width={width - 16}
@@ -51,6 +56,9 @@ export default function TextAreaWidget({ properties, width, height, isSelected, 
           text={textVal}
           fontSize={fontSize}
           fill={color}
+          fontFamily={fontFamily}
+          fontStyle={fontStyle}
+          letterSpacing={letterSpacing}
           x={textX}
           y={0}
           width={width - 16}

@@ -49,13 +49,13 @@ void display_driver_init(void) {
     static lv_disp_draw_buf_t draw_buf;
     static lv_color_t *buf1 = NULL;
     
-    buf1 = (lv_color_t *)malloc(DISPLAY_WIDTH * 40 * sizeof(lv_color_t));
+    buf1 = (lv_color_t *)malloc(DISPLAY_WIDTH * {{bufferLines}} * sizeof(lv_color_t));
     if (!buf1) {
         ESP_LOGE(TAG, "Failed to allocate display flush buffer");
         return;
     }
     
-    lv_disp_draw_buf_init(&draw_buf, buf1, NULL, DISPLAY_WIDTH * 40);
+    lv_disp_draw_buf_init(&draw_buf, buf1, NULL, DISPLAY_WIDTH * {{bufferLines}});
 
     static lv_disp_drv_t disp_drv;
     lv_disp_drv_init(&disp_drv);
@@ -115,13 +115,13 @@ void display_driver_init(void) {
     static lv_disp_draw_buf_t draw_buf;
     static lv_color_t *buf1 = NULL;
     
-    buf1 = (lv_color_t *)malloc(DISPLAY_WIDTH * 40 * sizeof(lv_color_t));
+    buf1 = (lv_color_t *)malloc(DISPLAY_WIDTH * {{bufferLines}} * sizeof(lv_color_t));
     if (!buf1) {
         ESP_LOGE(TAG, "Failed to allocate display flush buffer");
         return;
     }
     
-    lv_disp_draw_buf_init(&draw_buf, buf1, NULL, DISPLAY_WIDTH * 40);
+    lv_disp_draw_buf_init(&draw_buf, buf1, NULL, DISPLAY_WIDTH * {{bufferLines}});
 
     static lv_disp_drv_t disp_drv;
     lv_disp_drv_init(&disp_drv);
@@ -135,17 +135,19 @@ void display_driver_init(void) {
 }
 `.trim();
 
-export function generateDisplayDriver(device) {
-  const isAMOLED = device.displayController === 'CO5300';
+export function generateDisplayDriver(device = {}) {
+  const dev = device || {};
+  const isAMOLED = dev.displayController === 'CO5300' || dev.display_controller === 'CO5300' || !dev.displayController;
   
   const hTemplate = isAMOLED ? CO5300_H_TEMPLATE : GC9A01_H_TEMPLATE;
   const cTemplate = isAMOLED ? CO5300_C_TEMPLATE : GC9A01_C_TEMPLATE;
 
   const context = {
-    width: device.width,
-    height: device.height,
+    width: dev.width || 410,
+    height: dev.height || 502,
     xOffset: isAMOLED ? 22 : 0,
-    rotation: device.rotation || 0,
+    rotation: dev.rotation || 0,
+    bufferLines: dev.bufferLines || 40,
   };
 
   return {

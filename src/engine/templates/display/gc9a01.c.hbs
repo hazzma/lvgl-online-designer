@@ -20,13 +20,13 @@ void display_driver_init(void) {
     static lv_disp_draw_buf_t draw_buf;
     static lv_color_t *buf1 = NULL;
     
-    buf1 = (lv_color_t *)malloc(DISPLAY_WIDTH * 40 * sizeof(lv_color_t));
+    buf1 = (lv_color_t *)malloc(DISPLAY_WIDTH * {{bufferLines}} * sizeof(lv_color_t));
     if (!buf1) {
         ESP_LOGE(TAG, "Failed to allocate display flush buffer");
         return;
     }
     
-    lv_disp_draw_buf_init(&draw_buf, buf1, NULL, DISPLAY_WIDTH * 40);
+    lv_disp_draw_buf_init(&draw_buf, buf1, NULL, DISPLAY_WIDTH * {{bufferLines}});
 
     static lv_disp_drv_t disp_drv;
     lv_disp_drv_init(&disp_drv);

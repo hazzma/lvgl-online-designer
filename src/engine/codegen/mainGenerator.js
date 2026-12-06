@@ -73,8 +73,8 @@ void loop() {
 }
 `.trim();
 
-export function generateMain(device) {
-  const isArduino = device.framework === 'Arduino';
+export function generateMain(device = {}) {
+  const isArduino = device?.framework === 'Arduino';
   const templateStr = isArduino ? ARDUINO_TEMPLATE : ESP_IDF_TEMPLATE;
 
   return Handlebars.compile(templateStr)({});

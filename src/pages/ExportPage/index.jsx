@@ -9,21 +9,40 @@ import { generateProject } from '../../engine/codegen/index.js';
 // NOTE: generateProject may not exist yet as index.js — handle gracefully
 
 export default function ExportPage() {
-  const { exportProject } = useExport();
-  const { selectedDevice, targetFramework, displayDriverId, touchDriverId } = useDeviceStore();
+  const { exportProject, isExporting, exportProgress } = useExport();
+  const { selectedDevice, targetFramework, setTargetFramework, displayDriverId, touchDriverId, exportType, setExportType } = useDeviceStore();
   
-  const { screens } = useProjectStore();
+  const { screens, bakeMode, setBakeMode, flashBudgetLimitKB, setFlashBudgetLimitKB } = useProjectStore();
   const { widgets } = useWidgetStore();
   const { edges } = useFlowStore();
 
   // Generate files context for instant previewing
-  const result = generateProject('WatchForgeProject', screens, widgets, edges, selectedDevice);
+  const clonedScreens = JSON.parse(JSON.stringify(screens || []));
+  const result = generateProject('WatchForgeProject', clonedScreens, widgets, edges, selectedDevice, [], targetFramework, exportType);
   const filesList = Object.keys(result.files);
 
   const [activeFile, setActiveFile] = useState(filesList[0] || 'platformio.ini');
 
+  // Reset active file if current selection is not in the filtered filesList
+  React.useEffect(() => {
+    if (!filesList.includes(activeFile)) {
+      setActiveFile(filesList[0] || 'README_UI_LIBRARY.md');
+    }
+  }, [exportType, filesList, activeFile]);
+
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex flex-col h-screen overflow-hidden bg-slate-950 text-slate-100 relative">
+      {/* Loading Modal overlay during export */}
+      {isExporting && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center z-50">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
+            <div className="w-12 h-12 rounded-full border-4 border-cyan-500 border-t-transparent animate-spin mx-auto" />
+            <h3 className="text-lg font-bold text-white">Converting & Exporting Firmware</h3>
+            <p className="text-xs text-cyan-400 font-mono animate-pulse">{exportProgress}</p>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <TopBar />
 
@@ -41,37 +60,143 @@ export default function ExportPage() {
             
             <div className="space-y-4">
               <div>
-                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Target Board</label>
-                <div className="p-3 bg-slate-950 rounded border border-slate-800 text-sm font-mono text-slate-300">
-                  ESP32-S3-DevKitC-1
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Export Format</label>
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
+                  <button
+                    onClick={() => setExportType('project')}
+                    className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                      exportType === 'project'
+                        ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    🚀 Full Project
+                  </button>
+                  <button
+                    onClick={() => setExportType('library')}
+                    className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                      exportType === 'library'
+                        ? 'bg-purple-600 text-white shadow-md shadow-purple-600/30'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    📦 UI Library
+                  </button>
                 </div>
               </div>
+
               <div>
-                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Framework</label>
-                <div className="p-3 bg-slate-950 rounded border border-slate-800 text-sm font-mono text-slate-300">
-                  {targetFramework === 'arduino' ? 'Arduino' : 'ESP-IDF'}
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Firmware Bake Mode</label>
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
+                  <button
+                    onClick={() => setBakeMode('auto')}
+                    className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                      bakeMode === 'auto'
+                        ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Auto (Heuristic)
+                  </button>
+                  <button
+                    onClick={() => setBakeMode('hybrid')}
+                    className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                      bakeMode === 'hybrid'
+                        ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Hybrid (Overrides)
+                  </button>
                 </div>
+                <p className="text-[10px] text-slate-500 mt-1">
+                  {bakeMode === 'auto'
+                    ? '100% otomatis dianalisis oleh classifier & occlusion check.'
+                    : 'Heuristic default + opsi override per-widget di Right Panel.'}
+                </p>
               </div>
+
               <div>
-                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">AMOLED controller</label>
-                <div className="p-3 bg-slate-950 rounded border border-slate-800 text-sm font-mono text-slate-300">
-                  {selectedDevice.display_controller} ({selectedDevice.interface})
-                </div>
+                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Flash Budget Limit (KB)</label>
+                <input
+                  type="number"
+                  min="512"
+                  max="32768"
+                  step="256"
+                  value={flashBudgetLimitKB || 8000}
+                  onChange={(e) => setFlashBudgetLimitKB(parseInt(e.target.value, 10) || 8000)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs font-mono text-slate-300 focus:outline-none focus:border-blue-500"
+                />
               </div>
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Touch Controller</label>
-                <div className="p-3 bg-slate-950 rounded border border-slate-800 text-sm font-mono text-slate-300">
-                  {touchDriverId || 'CST9217'} (I2C)
+
+              {exportType === 'project' && (
+                <>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Target Board</label>
+                    <div className="p-3 bg-slate-950 rounded border border-slate-800 text-sm font-mono text-slate-300">
+                      ESP32-S3-DevKitC-1
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Target Framework</label>
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-slate-950 rounded-xl border border-slate-800">
+                      <button
+                        onClick={() => setTargetFramework('arduino')}
+                        className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                          targetFramework === 'arduino'
+                            ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Arduino
+                      </button>
+                      <button
+                        onClick={() => setTargetFramework('espidf')}
+                        className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                          targetFramework === 'espidf'
+                            ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        ESP-IDF (CMake)
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">AMOLED controller</label>
+                    <div className="p-3 bg-slate-950 rounded border border-slate-800 text-sm font-mono text-slate-300">
+                      {selectedDevice.display_controller} ({selectedDevice.interface})
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Touch Controller</label>
+                    <div className="p-3 bg-slate-950 rounded border border-slate-800 text-sm font-mono text-slate-300">
+                      {touchDriverId || 'CST9217'} (I2C)
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {exportType === 'library' && (
+                <div className="p-3 bg-purple-950/20 border border-purple-500/30 rounded-lg space-y-2">
+                  <div className="text-xs font-bold text-purple-300">Standalone UI Library</div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    Exports portable <code className="text-purple-300">ui/</code> source files (<code className="text-slate-300">ui.h</code>, <code className="text-slate-300">ui.c</code>, screens, images & fonts) without overwriting your main application or custom drivers.
+                  </p>
                 </div>
-              </div>
+              )}
             </div>
           </div>
 
           <button 
             onClick={exportProject}
-            className="w-full py-3 bg-blue-600 hover:bg-blue-700 transition rounded font-medium shadow-lg shadow-blue-500/20 text-sm active:scale-[0.98] transform"
+            className={`w-full py-3 transition rounded font-medium shadow-lg text-sm active:scale-[0.98] transform ${
+              exportType === 'library'
+                ? 'bg-purple-600 hover:bg-purple-700 shadow-purple-500/20 text-white'
+                : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20 text-white'
+            }`}
           >
-            Export ZIP Package
+            {exportType === 'library' ? 'Export Standalone ZIP Library' : 'Export ZIP Project'}
           </button>
         </div>
 

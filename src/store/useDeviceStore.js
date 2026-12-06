@@ -3,14 +3,14 @@ import { immer } from 'zustand/middleware/immer';
 
 const DEFAULT_DEVICE = {
   id: 'esp32s3-devkit',
-  name: 'ESP32-S3 DevKit',
+  name: 'ESP32-S3 + CO5300',
   chip: 'ESP32-S3',
   display_controller: 'CO5300',
   interface: 'QSPI',
   width: 410,
   height: 502,
-  shape: 'rect',
-  cornerRadius: 0,
+  shape: 'rounded_rect',
+  cornerRadius: 120,
   color_depth: 16,
   swap_rgb: true,
 };
@@ -32,8 +32,18 @@ const DEFAULT_PINS = {
 export const useDeviceStore = create(
   immer((set) => ({
     // State
-    selectedDevice: DEFAULT_DEVICE,
+    selectedDevice: (() => {
+      try {
+        const saved = localStorage.getItem('watchforge_active_device');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.width) return parsed;
+        }
+      } catch (e) {}
+      return DEFAULT_DEVICE;
+    })(),
     targetFramework: 'arduino', // Default selection (can be toggled on Export Page)
+    exportType: 'project',       // 'project' | 'library'
     displayRotation: 1,         // Default: 90° (Landscape)
     bufferStrategy: 'sram_partial', // Default: SRAM (Partial) for safety
     bufferLines: 40,            // Default: 40 lines (slice rendering)
@@ -43,18 +53,28 @@ export const useDeviceStore = create(
       pins: DEFAULT_PINS,
       pclk_mhz: 20,
       i2c_freq_hz: 100000,
+      touch_swap_xy: false,
+      touch_mirror_x: false,
+      touch_mirror_y: false,
     },
 
     // Actions
     selectDevice: (device) =>
       set((state) => {
-        state.selectedDevice = device;
-        localStorage.setItem('watchforge_active_device', JSON.stringify(device));
+        state.selectedDevice = { ...device };
+        try {
+          localStorage.setItem('watchforge_active_device', JSON.stringify(device));
+        } catch (e) {}
       }),
 
     setTargetFramework: (framework) =>
       set((state) => {
         state.targetFramework = framework;
+      }),
+
+    setExportType: (type) =>
+      set((state) => {
+        state.exportType = type;
       }),
 
     setDisplayRotation: (rotation) =>
@@ -76,6 +96,16 @@ export const useDeviceStore = create(
     setBufferLines: (lines) =>
       set((state) => {
         state.bufferLines = lines;
+      }),
+
+    setTouchDriverId: (id) =>
+      set((state) => {
+        state.touchDriverId = id;
+      }),
+
+    setDisplayDriverId: (id) =>
+      set((state) => {
+        state.displayDriverId = id;
       }),
 
     updatePin: (functionName, gpio) =>

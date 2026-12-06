@@ -1,5 +1,5 @@
 import React from 'react';
-import { Group, Arc, Text } from 'react-konva';
+import { Group, Rect, Arc, Text, Circle } from 'react-konva';
 
 export default function ArcWidget({ properties, width, height }) {
   const {
@@ -15,6 +15,12 @@ export default function ArcWidget({ properties, width, height }) {
     valueColor = '#ffffff',
     valueFontSize = 16,
     unit = '%',
+    // New premium props
+    glowColor,
+    glowBlur = 10,
+    fontFamily = 'Inter, sans-serif',
+    fontStyle = 'bold',
+    lineCap = 'butt', // 'butt' | 'round'
   } = properties;
 
   const cx = width / 2;
@@ -24,14 +30,21 @@ export default function ArcWidget({ properties, width, height }) {
   const fraction = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const activeAngle = totalAngle * fraction;
 
-  // Konva Arc uses degrees and draws clockwise from the specified angle
   const bgRotation = startAngle;
   const bgAngle = totalAngle;
   const fgRotation = startAngle;
   const fgAngle = activeAngle;
 
+  // For round linecap simulation: draw small circles at start and end of active arc
+  const shouldRoundCap = lineCap === 'round' && fgAngle > 0;
+  const startRad = (fgRotation * Math.PI) / 180;
+  const endRad = ((fgRotation + fgAngle) * Math.PI) / 180;
+
   return (
-    <Group>
+    <Group width={width} height={height}>
+      {/* Transparent hit area */}
+      <Rect width={width} height={height} fill="rgba(0,0,0,0.001)" />
+
       {/* Background arc */}
       <Arc
         x={cx} y={cy}
@@ -41,6 +54,23 @@ export default function ArcWidget({ properties, width, height }) {
         rotation={bgRotation}
         fill={bgArcColor}
       />
+
+      {/* Glow behind active arc */}
+      {glowColor && fgAngle > 0 && (
+        <Arc
+          x={cx} y={cy}
+          innerRadius={radius - thickness / 2 - 2}
+          outerRadius={radius + thickness / 2 + 2}
+          angle={fgAngle}
+          rotation={fgRotation}
+          fill={glowColor}
+          opacity={0.25}
+          shadowColor={glowColor}
+          shadowBlur={glowBlur}
+          shadowOpacity={0.4}
+        />
+      )}
+
       {/* Active arc */}
       <Arc
         x={cx} y={cy}
@@ -50,13 +80,33 @@ export default function ArcWidget({ properties, width, height }) {
         rotation={fgRotation}
         fill={arcColor}
       />
+
+      {/* Round end caps */}
+      {shouldRoundCap && (
+        <>
+          <Circle
+            x={cx + radius * Math.cos(startRad)}
+            y={cy + radius * Math.sin(startRad)}
+            radius={thickness / 2}
+            fill={arcColor}
+          />
+          <Circle
+            x={cx + radius * Math.cos(endRad)}
+            y={cy + radius * Math.sin(endRad)}
+            radius={thickness / 2}
+            fill={arcColor}
+          />
+        </>
+      )}
+
       {/* Value text */}
       {showValue && (
         <Text
           text={`${value}${unit}`}
           fontSize={valueFontSize}
           fill={valueColor}
-          fontStyle="bold"
+          fontStyle={fontStyle}
+          fontFamily={fontFamily}
           width={width}
           height={height}
           align="center"
